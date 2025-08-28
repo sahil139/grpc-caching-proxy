@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package proxy;
+
+option go_package = "caching-proxy/proto";
+
+// ProxyService provides caching proxy functionality
+service ProxyService {
+  // Get retrieves a cached response or forwards the request to backend
+  rpc Get(Request) returns (Response);
+  
+  // Post forwards the request to backend and invalidates cache if needed
+  rpc Post(Request) returns (Response);
+}
+
+// Request represents an HTTP request
+message Request {
+  string method = 1;
+  string url = 2;
+  bytes body = 3;
+}
+
+// Response represents an HTTP response
+message Response {
+  int32 status_code = 1;
+  map<string, string> headers = 2;
+  bytes body = 3;
+  bool cached = 4;
+}

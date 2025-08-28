@@ -1,0 +1,117 @@
+version: '3.8'
+
+services:
+  # Redis
+  redis:
+    image: redis:7-alpine
+    container_name: cache-proxy-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - cache-proxy-network
+
+  # FastAPI Control Plane
+  fastapi-control-plane:
+    build:
+      context: ./control_plane
+      dockerfile: Dockerfile
+    container_name: cache-proxy-fastapi
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///./cache_rules.db
+    volumes:
+      - control_plane_data:/app/data
+    networks:
+      - cache-proxy-network
+    depends_on:
+      - redis
+
+  # Go Proxy Service
+  go-proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.go
+    container_name: cache-proxy-go
+    ports:
+      - "50051:50051"
+      - "9090:9090"
+    environment:
+      - REDIS_ADDR=redis:6379
+      - CONTROL_URL=http://fastapi-control-plane:8000
+    command: ["./server", "-redis-addr", "redis:6379", "-control-url", "http://fastapi-control-plane:8000"]
+    networks:
+      - cache-proxy-network
+    depends_on:
+      - redis
+      - fastapi-control-plane
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: cache-proxy-prometheus
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - cache-proxy-network
+    depends_on:
+      - go-proxy
+      - fastapi-control-plane
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    container_name: cache-proxy-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - cache-proxy-network
+    depends_on:
+      - prometheus
+
+  # React Dashboard
+  react-dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: cache-proxy-dashboard
+    ports:
+      - "3001:3000"
+    environment:
+      - REACT_APP_API_URL=
+      - REACT_APP_PROMETHEUS_URL=
+    networks:
+      - cache-proxy-network
+    depends_on:
+      - fastapi-control-plane
+      - prometheus
+
+volumes:
+  redis_data:
+  control_plane_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  cache-proxy-network:
+    driver: bridge

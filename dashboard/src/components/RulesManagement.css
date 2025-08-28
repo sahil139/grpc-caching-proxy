@@ -1,0 +1,6 @@
+.rules-management { padding: 16px; }
+.rules-table table { width: 100%; border-collapse: collapse; }
+.rules-table th, .rules-table td { border: 1px solid #ddd; padding: 8px; }
+.edit-btn { margin-right: 8px; }
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; }
+.modal { background: #fff; padding: 16px; border-radius: 6px; width: 400px; max-width: 90vw; }
